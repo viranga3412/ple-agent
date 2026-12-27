@@ -1,0 +1,110 @@
+name: Dev task
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Dev task id (comma-separated for several)
+        default: wind-diaphragm-shear
+        required: true
+      model:
+        description: Model id on integrate.api.nvidia.com
+        default: z-ai/glm-5.3-flash
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-task-${{ inputs.task }}
+
+env:
+  KIT_COMMIT: 5cf736f8b6e6f28eea71cae52de0c3bedaa88fa2
+  BASE_URL: https://integrate.api.nvidia.com/v1
+  TASK: ${{ inputs.task }}
+  MODEL: ${{ inputs.model }}
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check the model answers with a tool call
+        env:
+          KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          test -n "$KEY" || { echo "::error::NVIDIA_API_KEY secret is not set"; exit 1; }
+          jq -n --arg m "$MODEL" '{model:$m, stream:true, max_tokens:2048,
+            messages:[{role:"user",content:"List the files in /app with the bash tool."}],
+            tools:[{type:"function",function:{name:"bash",description:"Run a shell command",
+              parameters:{type:"object",properties:{command:{type:"string"}},required:["command"]}}}]}' > body.json
+          code=$(curl -sN -m 300 -o reply.txt -w '%{http_code}' "$BASE_URL/chat/completions" \
+            -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d @body.json)
+          echo "HTTP $code"
+          grep -q '"name": *"bash"' reply.txt || { head -c 1500 reply.txt; echo "::error::no tool call from $MODEL"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: entry
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: google-research/ple
+          ref: ${{ env.KIT_COMMIT }}
+          path: ple-kit
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /; free -g; nproc
+
+      - name: Point the entry at the dev model
+        working-directory: entry
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path("submission.yaml")
+          new = f"model_api: openai-compatible/{os.environ['MODEL']}\nmodel_base_url: {os.environ['BASE_URL']}"
+          text, n = re.subn(r"(?m)^model_api:.*$", lambda _: new, p.read_text())
+          assert n == 1
+          p.write_text(text)
+          PY
+          git diff
+
+      - name: Install Harbor
+        run: uv tool install harbor==0.20.0 --with websockets
+
+      - name: Run the task
+        working-directory: ple-kit
+        env:
+          MODEL_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: uv run python eval/run.py ../entry --tasks "$TASK" --trials 1 --attempts 1 --out "$GITHUB_WORKSPACE/out"
+
+      - name: Collect results
+        if: always()
+        env:
+          KEY: ${{ secrets.NVIDIA_API_KEY }}
+          HF: ${{ secrets.HF_TOKEN }}
+        run: |
+          df -h /
+          mkdir -p keep
+          cp out/results.json out/export.json keep/ 2>/dev/null || true
+          cp -r out/artifacts keep/artifacts 2>/dev/null || true
+          for f in out/attempt*/harbor.log; do [ -f "$f" ] && cp "$f" "keep/$(basename "$(dirname "$f")")-harbor.log"; done
+          for k in "$KEY" "$HF"; do
+            if [ -n "$k" ] && grep -rqF -- "$k" keep; then rm -rf keep; echo "::error::a secret was found in the results; nothing uploaded"; exit 1; fi
+          done
+          [ -f keep/results.json ] && jq '{score, complete, model, tasks: [.tasks[] | {id, score, status, seconds, tokens}]}' keep/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-${{ github.run_id }}
+          path: keep
+          if-no-files-found: ignore
+          retention-days: 30
