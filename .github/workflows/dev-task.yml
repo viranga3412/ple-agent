@@ -9,7 +9,7 @@ on:
         required: true
       model:
         description: Model id on integrate.api.nvidia.com
-        default: z-ai/glm-5.3-flash
+        default: nvidia/nemotron-3.5-super-vl-120b-a12b
         required: true
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
             messages:[{role:"user",content:"List the files in /app with the bash tool."}],
             tools:[{type:"function",function:{name:"bash",description:"Run a shell command",
               parameters:{type:"object",properties:{command:{type:"string"}},required:["command"]}}}]}' > body.json
-          code=$(curl -sN -m 300 -o reply.txt -w '%{http_code}' "$BASE_URL/chat/completions" \
+          code=$(curl -sN -m 90 -o reply.txt -w '%{http_code}' "$BASE_URL/chat/completions" \
             -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d @body.json)
           echo "HTTP $code"
           grep -q '"name": *"bash"' reply.txt || { head -c 1500 reply.txt; echo "::error::no tool call from $MODEL"; exit 1; }
@@ -100,7 +100,7 @@ jobs:
           for k in "$KEY" "$HF"; do
             if [ -n "$k" ] && grep -rqF -- "$k" keep; then rm -rf keep; echo "::error::a secret was found in the results; nothing uploaded"; exit 1; fi
           done
-          [ -f keep/results.json ] && jq '{score, complete, model, tasks: [.tasks[] | {id, score, status, seconds, tokens}]}' keep/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f keep/results.json ]; then jq '{score, complete, model, tasks: [.tasks[] | {id, score, status, seconds, tokens}]}' keep/results.json | tee -a "$GITHUB_STEP_SUMMARY"; fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

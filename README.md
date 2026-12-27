@@ -12,6 +12,6 @@ Status: test runs only. There is no `artifacts/` folder yet, because this harnes
 
 ## Dev runs
 
-The workflow replaces `model_api` on the runner only, so dev runs use an NVIDIA-hosted model (by default `z-ai/glm-5.3-flash`) through its OpenAI-compatible API. Scores from it are not scores of the `google-cloud` model.
+The workflow replaces `model_api` on the runner only, so dev runs use an NVIDIA-hosted model (by default `nvidia/nemotron-3.5-super-vl-120b-a12b`) through its OpenAI-compatible API. Scores from it are not scores of the `google-cloud` model.
 
 It needs two repository secrets: `NVIDIA_API_KEY`, and `HF_TOKEN` with access to the dev-set dataset.
