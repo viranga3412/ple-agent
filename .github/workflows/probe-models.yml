@@ -1,0 +1,43 @@
+name: Probe models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - z-ai/glm-5.3-flash
+          - moonshotai/kimi-k3.1-pro
+          - nvidia/nemotron-3.5-super-vl-120b-a12b
+          - nvidia/nemotron-3-ultra-550b-a55b
+          - minimaxai/minimax-m3.1-flash
+          - stepfun-ai/step-5-preview
+          - qwen/qwen4-35b-a3b
+          - thinkingmachines/inkling-2-small
+    steps:
+      - name: Ask for one tool call
+        env:
+          KEY: ${{ secrets.NVIDIA_API_KEY }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          jq -n --arg m "$MODEL" '{model:$m, stream:true, max_tokens:32768,
+            messages:[{role:"user",content:"List the files in /app with the bash tool."}],
+            tools:[{type:"function",function:{name:"bash",description:"Run a shell command",
+              parameters:{type:"object",properties:{command:{type:"string"}},required:["command"]}}}]}' > body.json
+          for n in 1 2; do
+            stats=$(curl -sN -m 75 -o reply.txt -w 'HTTP %{http_code} first byte %{time_starttransfer}s total %{time_total}s' \
+              https://integrate.api.nvidia.com/v1/chat/completions \
+              -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d @body.json) || true
+            if grep -qE '"name": *"bash"' reply.txt; then tool=yes; else tool=no; fi
+            echo "PROBE $MODEL try $n: $stats, tool call: $tool"
+            [ $tool = yes ] || { head -c 400 reply.txt; echo; }
+            rm -f reply.txt; touch reply.txt
+          done
