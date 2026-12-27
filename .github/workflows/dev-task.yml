@@ -34,7 +34,7 @@ jobs:
           KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           test -n "$KEY" || { echo "::error::NVIDIA_API_KEY secret is not set"; exit 1; }
-          jq -n --arg m "$MODEL" '{model:$m, stream:true, max_tokens:2048,
+          jq -n --arg m "$MODEL" '{model:$m, stream:true, max_tokens:32768,
             messages:[{role:"user",content:"List the files in /app with the bash tool."}],
             tools:[{type:"function",function:{name:"bash",description:"Run a shell command",
               parameters:{type:"object",properties:{command:{type:"string"}},required:["command"]}}}]}' > body.json
@@ -71,6 +71,7 @@ jobs:
           new = f"model_api: openai-compatible/{os.environ['MODEL']}\nmodel_base_url: {os.environ['BASE_URL']}"
           text, n = re.subn(r"(?m)^model_api:.*$", lambda _: new, p.read_text())
           assert n == 1
+          text = text.rstrip() + '\nenv:\n  MODEL_CONTEXT_TOKENS: "262144"\n  MODEL_MAX_OUTPUT_TOKENS: "32768"\n'
           p.write_text(text)
           PY
           git diff

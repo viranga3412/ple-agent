@@ -65,8 +65,13 @@ COMPAT = {
     "supportsMidConvoSystemMessages": False,
     "supportsMidConvoToolChanges": False,
 }
-# A model pi's catalog does not know gets these limits; tune them for yours.
-UNKNOWN_MODEL = {"input": ["text"], "contextWindow": 128000, "maxTokens": 16384}
+# A model pi's catalog does not know gets these limits. `env` in submission.yaml
+# can raise them for a model with a larger window.
+UNKNOWN_MODEL = {
+    "input": ["text"],
+    "contextWindow": int(os.environ.get("MODEL_CONTEXT_TOKENS", "128000")),
+    "maxTokens": int(os.environ.get("MODEL_MAX_OUTPUT_TOKENS", "16384")),
+}
 NOTE = (
     "You are working on an engineering task. Your tools act on the task's Linux"
     " container, whose working directory is {workdir}; it has no internet"
