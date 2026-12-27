@@ -1,0 +1,56 @@
+name: Dev set
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model id on integrate.api.nvidia.com
+        default: nvidia/nemotron-3.5-super-vl-120b-a12b
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  task:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        task:
+          - data-hall-mep-routing
+          - fire-test-validation-memo
+          - data-hall-mep-routing-offset
+          - eor-review-corrections
+          - foundation-strategy
+          - landscape-sheet-revision
+          - data-center-site-model
+          - engineers-estimate-check
+          - footing-settlement-verification
+          - solar-supplemental-review
+          - solar-witness-test-package
+          - frame-extension-method
+          - fire-solve-convergence
+          - les-mesh-resolution
+          - mv-conveyance-study
+          - data-hall-device-takeoff
+          - division-26-specifications
+          - heat-rejection-life-cycle-cost
+          - cooling-water-flush-plan
+          - wind-diaphragm-shear
+          - seismic-diaphragm-shear
+          - roof-deck-design
+          - fill-compaction-acceptance
+          - shoring-design-verification
+          - emergency-spillway-check
+          - pre-application-capacity-response
+          - permission-to-operate-memo
+          - backfeed-energization-reply
+          - lv-cable-sizing
+    uses: ./.github/workflows/dev-task.yml
+    with:
+      task: ${{ matrix.task }}
+      model: ${{ inputs.model }}
+    secrets:
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}

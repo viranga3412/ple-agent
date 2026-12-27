@@ -15,3 +15,5 @@ Status: test runs only. There is no `artifacts/` folder yet, because this harnes
 The workflow replaces `model_api` on the runner only, so dev runs use an NVIDIA-hosted model (by default `nvidia/nemotron-3.5-super-vl-120b-a12b`) through its OpenAI-compatible API. Scores from it are not scores of the `google-cloud` model.
 
 It needs two repository secrets: `NVIDIA_API_KEY`, and `HF_TOKEN` with access to the dev-set dataset.
+
+`dev-set.yml` runs all 29 dev tasks, six at a time. Results are uploaded encrypted, because the dev-set terms do not allow reposting the tasks.
